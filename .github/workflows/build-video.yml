@@ -1,0 +1,31 @@
+name: Build Peaceful Manga Video
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get repository files
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+
+      - name: Create video
+        run: |
+          python main.py
+
+      - name: Save video
+        uses: actions/upload-artifact@v4
+        with:
+          name: peaceful-manga-video
+          path: output/peaceful_manga_video.mp4
