@@ -1,5 +1,5 @@
 import os
-from moviepy.editor import ImageClip, concatenate_videoclips
+from moviepy import ImageClip, concatenate_videoclips
 
 IMAGE_FOLDER = "images"
 OUTPUT_FOLDER = "output"
@@ -21,7 +21,7 @@ def create_video():
 
     for image in images[:36]:
         path = os.path.join(IMAGE_FOLDER, image)
-        clip = ImageClip(path).set_duration(IMAGE_DURATION)
+        clip = ImageClip(path).with_duration(IMAGE_DURATION)
         clips.append(clip)
 
     video = concatenate_videoclips(clips, method="compose")
