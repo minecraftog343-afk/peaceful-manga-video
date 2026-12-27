@@ -1,3 +1,4 @@
+
 name: Build Peaceful Manga Video
 
 on:
@@ -17,15 +18,15 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
 
-      - name: Create video
-        run: |
-          python main.py
+      - name: Generate anime story
+        run: python story_generator.py
 
-      - name: Save video
+      - name: Save story and image prompts
         uses: actions/upload-artifact@v4
         with:
-          name: peaceful-manga-video
-          path: output/peaceful_manga_video.mp4
+          name: peaceful-manga-story
+          path: |
+            output/story.json
+            output/image_prompts.txt
