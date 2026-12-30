@@ -101,8 +101,7 @@ if story:
     if st.button("🎬 Render 1080p manga video", type="primary"):
         try:
             if music:
-                music_path = OUTPUT / "background_music" + Path(music.name).suffix
-                music_path = Path(str(music_path))
+                music_path = OUTPUT / f"background_music{Path(music.name).suffix}"
                 music_path.write_bytes(music.getbuffer())
             else:
                 music_path = None
