@@ -6,8 +6,6 @@ Anime artwork is supplied as scene images; this module never pretends text
 prompts are generated artwork.
 """
 import asyncio
-import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -107,7 +105,6 @@ def render_video(story, image_dir=IMAGE_DIR, music_path=None):
             )
         if not audio.exists():
             continue
-        probe = _run([ffmpeg, "-i", str(audio), "-f", "null", "-"])
         # FFmpeg reports duration on stderr; use ffprobe from the same bundled build.
         duration = _audio_duration(ffmpeg, audio)
         entries.append((image.resolve(), duration))
