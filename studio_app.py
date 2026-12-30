@@ -11,17 +11,16 @@ st.title("🎬 Peaceful Manga AI Studio")
 st.caption("Create an original anime-inspired picture-story draft.")
 
 st.info(
-    "This first studio version creates a story outline and 36 visual prompts. "
-    "Image generation, character voices, and dialogue-synced video rendering are not connected yet."
+    "This version creates a 36-shot story draft with a story arc, character dialogue, "
+    "narration beats and individual anime visual prompts. Actual image generation, "
+    "voice audio and dialogue-synced video rendering are the next stages."
 )
 
 if "story" not in st.session_state:
     st.session_state.story = None
 
 if st.button("✨ Generate a random story", type="primary"):
-    create_story()
-    story_path = Path("output/story.json")
-    st.session_state.story = json.loads(story_path.read_text(encoding="utf-8"))
+    st.session_state.story = create_story()
 
 story = st.session_state.story
 
@@ -30,34 +29,39 @@ if story:
     col1, col2, col3 = st.columns(3)
     col1.metric("Country inspiration", story.get("country", "—"))
     col2.metric("Genre", story.get("genre", "—"))
-    col3.metric("Scenes", len(story.get("scenes", [])))
+    col3.metric("Visual shots", len(story.get("scenes", [])))
 
+    st.markdown("**Story summary**")
+    st.write(story.get("story_summary", ""))
     st.markdown("**Main character**")
     st.write(story.get("main_character", "—"))
+    st.markdown("**Supporting character**")
+    st.write(story.get("supporting_character", "—"))
 
-    st.subheader("Scene and image prompts")
+    st.subheader("Story scenes")
     for scene in story.get("scenes", []):
-        with st.expander(f"Scene {scene.get('scene_number', '?')}"):
+        with st.expander(f"Scene {scene.get('scene_number', '?')} · {scene.get('chapter', '')}"):
             st.write(scene.get("description", ""))
-            st.markdown("**Image prompt**")
+            for line in scene.get("dialogue", []):
+                st.markdown(f"**{line.get('character', 'Character')}:** {line.get('text', '')}")
+            if scene.get("narration"):
+                st.markdown(f"**Narrator:** {scene['narration']}")
+            st.markdown("**Anime visual prompt**")
             st.write(scene.get("image_prompt", ""))
 
     story_json = json.dumps(story, ensure_ascii=False, indent=2)
     prompts = "\n\n".join(
-        f"SCENE {scene.get('scene_number', '?')}\n{scene.get('image_prompt', '')}"
+        f"SCENE {scene.get('scene_number', '?')} — {scene.get('chapter', '')}\n{scene.get('image_prompt', '')}"
         for scene in story.get("scenes", [])
     )
-    st.download_button(
-        "⬇️ Download story.json",
-        data=story_json,
-        file_name="story.json",
-        mime="application/json",
+    dialogue = "\n\n".join(
+        f"SCENE {scene.get('scene_number', '?')} — {scene.get('chapter', '')}\n"
+        + "\n".join(f"{line.get('character', 'Character')}: {line.get('text', '')}" for line in scene.get("dialogue", []))
+        + (f"\nNARRATOR: {scene['narration']}" if scene.get("narration") else "")
+        for scene in story.get("scenes", [])
     )
-    st.download_button(
-        "⬇️ Download image_prompts.txt",
-        data=prompts,
-        file_name="image_prompts.txt",
-        mime="text/plain",
-    )
+    st.download_button("⬇️ Download story.json", data=story_json, file_name="story.json", mime="application/json")
+    st.download_button("⬇️ Download image_prompts.txt", data=prompts, file_name="image_prompts.txt", mime="text/plain")
+    st.download_button("⬇️ Download dialogue_script.txt", data=dialogue, file_name="dialogue_script.txt", mime="text/plain")
 else:
     st.write("Press the button above to create your first story draft.")
