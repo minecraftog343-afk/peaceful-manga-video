@@ -1,4 +1,3 @@
-
 name: Build Peaceful Manga Video
 
 on:
@@ -19,6 +18,9 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: python -m py_compile story_generator.py studio_app.py main.py
 
       - name: Generate anime story
         run: python story_generator.py
