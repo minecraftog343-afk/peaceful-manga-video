@@ -2,3 +2,4 @@ Pillow
 moviepy
 edge-tts
 streamlit>=1.40,<2
+imageio-ffmpeg
