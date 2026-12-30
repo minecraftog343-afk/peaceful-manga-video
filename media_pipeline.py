@@ -148,7 +148,7 @@ def _audio_duration(ffmpeg, path):
     result = subprocess.run([ffmpeg, "-i", str(path), "-f", "null", "-"],
                             capture_output=True, text=True)
     import re
-    match = re.search(r"Duration: (\\d+):(\\d+):(\\d+(?:\\.\\d+)?)",
+    match = re.search(r"Duration: ([0-9]+):([0-9]+):([0-9]+(?:\.[0-9]+)?)",
                       result.stderr)
     if not match:
         raise RuntimeError(f"Could not read audio duration for {path.name}.")
