@@ -1,27 +1,35 @@
 # Peaceful Manga AI Studio
 
-An AI-powered Urdu Manga and Anime video creation studio.
+A beginner-friendly project for creating original anime-inspired picture-story videos.
 
-## Features
+## Current MVP
 
-- Original Urdu stories and dialogues
-- 30–36 Manga-style images per video
-- 10 seconds per image
-- Original AI character voices
-- Peaceful background music
-- Automated video rendering with FFmpeg
-- GitHub Actions automation
-- YouTube upload preparation
+- Generates a random country-inspired story draft.
+- Selects a genre and main-character concept.
+- Creates 36 scene descriptions and detailed image prompts.
+- Provides a simple Streamlit browser interface.
+- Lets you download the story as JSON and the image prompts as text.
 
-## Important Rules
+## Run the Studio
 
-- Free tools preferred.
-- No credit card requirements.
-- No copyrighted voices or assets.
-- No automatic public publishing.
-- YouTube uploads require manual approval.
-- Approved uploads will initially be Private.
+1. Install Python 3.10 or newer.
+2. Install dependencies:
 
-## Project Status
+   `pip install -r requirements.txt`
 
-Development in progress.
+3. Start the interface:
+
+   `streamlit run studio_app.py`
+
+4. Open the local URL shown by Streamlit.
+
+## Current Limitations
+
+The current MVP does not yet generate images, create character voice audio, synchronize visuals to dialogue, or render a finished video. Those are planned next stages and require separate integrations.
+
+## Safety and Publishing
+
+- Prefer free tools where practical.
+- Do not use copyrighted characters, voices, or assets without permission.
+- Do not publish to YouTube automatically.
+- Any future YouTube upload must require explicit user approval.
