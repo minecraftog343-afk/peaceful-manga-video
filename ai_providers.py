@@ -184,3 +184,23 @@ def generate_sound_effect(prompt, api_key, destination, duration=5):
     if not response.ok:
         raise RuntimeError(f"ElevenLabs sound generation error {response.status_code}: {response.text[:1000]}")
     Path(destination).write_bytes(response.content)
+
+
+def generate_background_music(prompt, api_key, destination, duration_seconds=240):
+    """Generate an original instrumental background score with Eleven Music v2.5."""
+    if not api_key:
+        raise ValueError("ElevenLabs API key missing.")
+    duration_ms = max(3000, min(600000, int(duration_seconds * 1000)))
+    response = requests.post(
+        "https://api.elevenlabs.io/v1/music",
+        headers={"xi-api-key": api_key, "Content-Type": "application/json",
+                 "Accept": "audio/mpeg"},
+        params={"output_format": "mp3_44100_128"},
+        json={"prompt": prompt + " Instrumental only, no vocals, no lyrics, original composition.",
+              "music_length_ms": duration_ms, "model_id": "music_v2_5"},
+        timeout=600,
+    )
+    if not response.ok:
+        raise RuntimeError(f"ElevenLabs music error {response.status_code}: {response.text[:1000]}")
+    Path(destination).write_bytes(response.content)
+    return Path(destination)
