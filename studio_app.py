@@ -5,7 +5,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ai_providers import generate_ai_story, generate_scene_images, generate_background_music
+from ai_providers import generate_ai_story, generate_scene_images, generate_scene_videos, generate_background_music
 from media_pipeline import generate_voice_track, render_video
 from story_generator import create_story
 
@@ -96,7 +96,32 @@ if story:
             except Exception as exc:
                 st.error(f"Image generation stopped: {exc}")
 
-    st.header("2. Character voices and sound effects")
+    st.header("2. Animate scenes with Veo (optional)")
+    video_dir = Path("videos")
+    animated_count = sum((video_dir / f"scene_{i:03d}.mp4").exists()
+                         for i in range(1, len(story.get("scenes", [])) + 1))
+    st.progress(animated_count / max(len(story.get("scenes", [])), 1))
+    st.caption(f"AI animated scene clips: {animated_count}/{len(story.get('scenes', []))}")
+    st.warning("Veo generates short AI video clips and can use substantial paid quota. This is a separate optional step; existing clips are skipped.")
+    if st.button("🎞️ Animate all scenes with Veo 3.1 Fast"):
+        if not gemini_key:
+            st.error("Gemini API key required.")
+        elif existing < len(story.get("scenes", [])):
+            st.error("Generate all scene images first.")
+        else:
+            status = st.empty()
+            bar = st.progress(0)
+            try:
+                def video_progress(done, total, message):
+                    bar.progress(done / total)
+                    status.write(message)
+                with st.spinner("Generating AI video for each scene. This may take a long time..."):
+                    generate_scene_videos(story, gemini_key, video_progress)
+                st.success("AI scene animation completed.")
+            except Exception as exc:
+                st.error(f"Veo video generation stopped: {exc}")
+
+    st.header("3. Character voices and sound effects")
     provider = st.radio("Voice provider", ["ElevenLabs", "Edge TTS (online fallback)"], horizontal=True)
     hero_voice = visitor_voice = narrator_voice = ""
     if provider == "ElevenLabs":
@@ -128,7 +153,7 @@ if story:
         except Exception as exc:
             st.error(f"Audio generation failed: {exc}")
 
-    st.header("3. Background music")
+    st.header("4. Background music")
     music_path = OUTPUT / "ai_background_music.mp3"
     music_prompt = st.text_area("Music mood", value=f"Original instrumental cinematic anime score for a {story.get('genre', 'emotional')} story set in {story.get('country', 'a beautiful landscape')}. Gentle emotional piano and strings, evolving into uplifting orchestral ambience. Keep dialogue clear.")
     m1, m2 = st.columns(2)
@@ -167,7 +192,7 @@ if story:
         st.download_button("⬇️ Download final MP4", video_path.read_bytes(),
                            file_name="peaceful_manga_video.mp4", mime="video/mp4")
 
-    st.header("4. YouTube publishing (approval required)")
+    st.header("5. YouTube publishing (approval required)")
     st.caption("YouTube upload requires OAuth 2.0 credentials with the YouTube upload scope. An API key alone cannot upload.")
     oauth_token = st.file_uploader("Upload authorized Google OAuth token JSON", type=["json"], key="youtube_token")
     yt_title = st.text_input("YouTube title", value=story.get("title", "Peaceful Manga AI"))
