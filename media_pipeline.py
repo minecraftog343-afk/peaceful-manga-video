@@ -1,10 +1,4 @@
-"""Free voice generation and dialogue-timed video assembly.
-
-Voice audio uses the already-declared edge-tts package (internet required).
-The video renderer uses the FFmpeg binary bundled by imageio-ffmpeg.
-Anime artwork is supplied as scene images; this module never pretends text
-prompts are generated artwork.
-"""
+"""Speech, optional sound effects, and dialogue-timed MP4 assembly."""
 import asyncio
 import subprocess
 from pathlib import Path
@@ -12,10 +6,11 @@ from pathlib import Path
 import edge_tts
 import imageio_ffmpeg
 
+from ai_providers import elevenlabs_synthesize, generate_sound_effect
+
 OUTPUT = Path("output")
 IMAGE_DIR = Path("images")
 AUDIO_DIR = OUTPUT / "audio"
-
 DEFAULT_VOICES = {
     "Hero": "en-US-GuyNeural",
     "Visitor": "en-US-JennyNeural",
@@ -30,19 +25,26 @@ def _run(command):
     return result
 
 
-async def _synthesize(text, voice, destination):
+async def _edge_synthesize(text, voice, destination):
     await edge_tts.Communicate(text=text, voice=voice).save(str(destination))
 
 
-def generate_voice_track(story, voices=None):
-    """Create one audio file per scene and a combined narration track."""
+def _concat_audio(ffmpeg, files, destination):
+    listing = destination.with_suffix(".concat.txt")
+    listing.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in files), encoding="utf-8")
+    _run([ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(destination)])
+
+
+def generate_voice_track(story, voices=None, provider="Edge TTS",
+                         elevenlabs_api_key=None, generate_sfx=False):
+    """Generate per-scene dialogue/narration audio, optionally ElevenLabs SFX."""
     voices = {**DEFAULT_VOICES, **(voices or {})}
     OUTPUT.mkdir(exist_ok=True)
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     scene_audio = []
 
-    async def build():
+    async def build_edge():
         for scene in story.get("scenes", []):
             number = int(scene["scene_number"])
             parts = []
@@ -53,41 +55,71 @@ def generate_voice_track(story, voices=None):
                 speaker = line.get("character", "Hero")
                 voice = voices.get(speaker, voices["Hero"])
                 target = AUDIO_DIR / f"scene_{number:03d}_line_{index:02d}.mp3"
-                await _synthesize(text, voice, target)
+                await _edge_synthesize(text, voice, target)
                 parts.append(target)
             narration = (scene.get("narration") or "").strip()
             if narration:
                 target = AUDIO_DIR / f"scene_{number:03d}_narration.mp3"
-                await _synthesize(narration, voices["Narrator"], target)
+                await _edge_synthesize(narration, voices["Narrator"], target)
                 parts.append(target)
             if parts:
-                listing = AUDIO_DIR / f"scene_{number:03d}_list.txt"
-                listing.write_text(
-                    "".join(f"file '{p.resolve().as_posix()}'\n" for p in parts),
-                    encoding="utf-8",
-                )
-                combined = AUDIO_DIR / f"scene_{number:03d}.mp3"
-                _run([ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i",
-                      str(listing), "-c", "copy", str(combined)])
-                scene_audio.append((number, combined))
+                scene_audio.append((number, parts))
 
-    asyncio.run(build())
+    for scene in story.get("scenes", []):
+        number = int(scene["scene_number"])
+        if provider == "ElevenLabs":
+            if not elevenlabs_api_key:
+                raise ValueError("ElevenLabs API key is required for ElevenLabs voices.")
+            parts = []
+            for index, line in enumerate(scene.get("dialogue", [])):
+                text = (line.get("text") or "").strip()
+                if text:
+                    speaker = line.get("character", "Hero")
+                    target = AUDIO_DIR / f"scene_{number:03d}_line_{index:02d}.mp3"
+                    elevenlabs_synthesize(text, voices.get(speaker), elevenlabs_api_key, target)
+                    parts.append(target)
+            narration = (scene.get("narration") or "").strip()
+            if narration:
+                target = AUDIO_DIR / f"scene_{number:03d}_narration.mp3"
+                elevenlabs_synthesize(narration, voices.get("Narrator"), elevenlabs_api_key, target)
+                parts.append(target)
+            if parts:
+                scene_audio.append((number, parts))
+    if provider == "Edge TTS":
+        asyncio.run(build_edge())
+
     if not scene_audio:
         raise ValueError("The story has no dialogue or narration to speak.")
 
-    master_list = AUDIO_DIR / "all_scenes.txt"
-    master_list.write_text(
-        "".join(f"file '{p.resolve().as_posix()}'\n" for _, p in scene_audio),
-        encoding="utf-8",
-    )
+    finalized = []
+    for number, parts in scene_audio:
+        spoken = AUDIO_DIR / f"scene_{number:03d}_speech.mp3"
+        _concat_audio(ffmpeg, parts, spoken)
+        if generate_sfx:
+            prompt = next((s.get("sound_effect_prompt", "") for s in story["scenes"]
+                           if int(s["scene_number"]) == number), "")
+            if prompt.strip():
+                effect = AUDIO_DIR / f"scene_{number:03d}_sfx.mp3"
+                generate_sound_effect(prompt, elevenlabs_api_key, effect, duration=4)
+                mixed = AUDIO_DIR / f"scene_{number:03d}.mp3"
+                _run([ffmpeg, "-y", "-i", str(spoken), "-i", str(effect),
+                      "-filter_complex", "[1:a]volume=0.22[sfx];[0:a][sfx]amix=inputs=2:duration=first[a]",
+                      "-map", "[a]", "-c:a", "libmp3lame", str(mixed)])
+            else:
+                mixed = AUDIO_DIR / f"scene_{number:03d}.mp3"
+                mixed.write_bytes(spoken.read_bytes())
+        else:
+            mixed = AUDIO_DIR / f"scene_{number:03d}.mp3"
+            mixed.write_bytes(spoken.read_bytes())
+        finalized.append(mixed)
+
     master = OUTPUT / "voice_track.mp3"
-    _run([ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i",
-          str(master_list), "-c", "copy", str(master)])
+    _concat_audio(ffmpeg, finalized, master)
     return master
 
 
 def render_video(story, image_dir=IMAGE_DIR, music_path=None):
-    """Render scene images for exactly the duration of their spoken audio."""
+    """Render each image for the exact duration of its corresponding scene audio."""
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     image_dir = Path(image_dir)
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
@@ -98,22 +130,16 @@ def render_video(story, image_dir=IMAGE_DIR, music_path=None):
                       for ext in (".png", ".jpg", ".jpeg")
                       if (image_dir / f"scene_{number:03d}{ext}").exists()), None)
         audio = AUDIO_DIR / f"scene_{number:03d}.mp3"
-        if image is None:
-            raise FileNotFoundError(
-                f"Missing artwork for scene {number}. Add images/scene_{number:03d}.png "
-                "(or .jpg/.jpeg) and render again."
-            )
-        if not audio.exists():
-            continue
-        # FFmpeg reports duration on stderr; use ffprobe from the same bundled build.
-        duration = _audio_duration(ffmpeg, audio)
-        entries.append((image.resolve(), duration))
+        if audio.exists() and image is None:
+            raise FileNotFoundError(f"Missing image for scene {number}: images/scene_{number:03d}.png")
+        if image is not None and audio.exists():
+            entries.append((image.resolve(), audio, _audio_duration(ffmpeg, audio)))
     if not entries:
-        raise ValueError("Generate voice audio before rendering the video.")
+        raise ValueError("Generate scene voices and scene images before rendering.")
 
     concat_file = OUTPUT / "video_images.txt"
     lines = []
-    for image, duration in entries:
+    for image, _, duration in entries:
         safe = str(image).replace("'", "'\\''")
         lines.extend([f"file '{safe}'", f"duration {duration:.3f}"])
     lines.append(f"file '{str(entries[-1][0])}'")
@@ -126,7 +152,9 @@ def render_video(story, image_dir=IMAGE_DIR, music_path=None):
           "-r", "24", "-vsync", "vfr", "-an", "-c:v", "libx264",
           "-preset", "medium", str(silent_video)])
 
-    voice = OUTPUT / "voice_track.mp3"
+    voice_list = OUTPUT / "voice_for_video.txt"
+    _concat_audio(ffmpeg, [a for _, a, _ in entries], OUTPUT / "voice_for_video.mp3")
+    voice = OUTPUT / "voice_for_video.mp3"
     final = OUTPUT / "peaceful_manga_video.mp4"
     command = [ffmpeg, "-y", "-i", str(silent_video), "-i", str(voice)]
     if music_path:
@@ -144,12 +172,10 @@ def render_video(story, image_dir=IMAGE_DIR, music_path=None):
 
 
 def _audio_duration(ffmpeg, path):
-    # imageio-ffmpeg ships ffmpeg; its -i diagnostic contains the media duration.
     result = subprocess.run([ffmpeg, "-i", str(path), "-f", "null", "-"],
                             capture_output=True, text=True)
     import re
-    match = re.search(r"Duration: ([0-9]+):([0-9]+):([0-9]+(?:\.[0-9]+)?)",
-                      result.stderr)
+    match = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", result.stderr)
     if not match:
         raise RuntimeError(f"Could not read audio duration for {path.name}.")
     hours, minutes, seconds = match.groups()
