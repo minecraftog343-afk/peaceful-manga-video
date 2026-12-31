@@ -119,9 +119,10 @@ def generate_voice_track(story, voices=None, provider="Edge TTS",
 
 
 def render_video(story, image_dir=IMAGE_DIR, music_path=None):
-    """Render each image for the exact duration of its corresponding scene audio."""
+    """Render animated Veo clips when all exist; otherwise use timed still artwork."""
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     image_dir = Path(image_dir)
+    video_dir = Path("videos")
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     entries = []
     for scene in story.get("scenes", []):
@@ -129,34 +130,52 @@ def render_video(story, image_dir=IMAGE_DIR, music_path=None):
         image = next((image_dir / f"scene_{number:03d}{ext}"
                       for ext in (".png", ".jpg", ".jpeg")
                       if (image_dir / f"scene_{number:03d}{ext}").exists()), None)
+        clip = video_dir / f"scene_{number:03d}.mp4"
         audio = AUDIO_DIR / f"scene_{number:03d}.mp3"
-        if audio.exists() and image is None:
-            raise FileNotFoundError(f"Missing image for scene {number}: images/scene_{number:03d}.png")
-        if image is not None and audio.exists():
-            entries.append((image.resolve(), audio, _audio_duration(ffmpeg, audio)))
+        if audio.exists():
+            if image is None and not clip.exists():
+                raise FileNotFoundError(f"Missing artwork or Veo clip for scene {number}.")
+            entries.append((number, image, clip, audio, _audio_duration(ffmpeg, audio)))
     if not entries:
-        raise ValueError("Generate scene voices and scene images before rendering.")
+        raise ValueError("Generate scene voices and scene artwork before rendering.")
 
-    concat_file = OUTPUT / "video_images.txt"
-    lines = []
-    for image, _, duration in entries:
-        safe = str(image).replace("'", "'\\''")
-        lines.extend([f"file '{safe}'", f"duration {duration:.3f}"])
-    lines.append(f"file '{str(entries[-1][0])}'")
-    concat_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    use_veo = all(clip.exists() for _, _, clip, _, _ in entries)
+    final_video_only = OUTPUT / "visual_track.mp4"
+    audio_files = [audio for _, _, _, audio, _ in entries]
 
-    silent_video = OUTPUT / "silent_video.mp4"
-    _run([ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
-          "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,"
-                 "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,zoompan=z='min(zoom+0.00015,1.06)':d=1:s=1920x1080:fps=24,format=yuv420p",
-          "-r", "24", "-vsync", "vfr", "-an", "-c:v", "libx264",
-          "-preset", "medium", str(silent_video)])
+    if use_veo:
+        segment_paths = []
+        for number, _, clip, _, duration in entries:
+            segment = OUTPUT / f"veo_segment_{number:03d}.mp4"
+            _run([ffmpeg, "-y", "-stream_loop", "-1", "-i", str(clip), "-t", f"{duration:.3f}",
+                  "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,"
+                         "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p",
+                  "-an", "-c:v", "libx264", "-preset", "veryfast", "-r", "24",
+                  "-movflags", "+faststart", str(segment)])
+            segment_paths.append(segment)
+        segment_list = OUTPUT / "veo_segments.txt"
+        segment_list.write_text("".join(f"file '{p.resolve().as_posix()}'\\n" for p in segment_paths),
+                                encoding="utf-8")
+        _run([ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(segment_list),
+              "-c", "copy", str(final_video_only)])
+    else:
+        concat_file = OUTPUT / "video_images.txt"
+        lines = []
+        for _, image, _, _, duration in entries:
+            safe = str(image.resolve()).replace("'", "'\\\\''")
+            lines.extend([f"file '{safe}'", f"duration {duration:.3f}"])
+        lines.append(f"file '{str(entries[-1][1].resolve())}'")
+        concat_file.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+        _run([ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
+              "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,"
+                     "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,zoompan=z='min(zoom+0.00015,1.06)':d=1:s=1920x1080:fps=24,format=yuv420p",
+              "-r", "24", "-vsync", "vfr", "-an", "-c:v", "libx264",
+              "-preset", "medium", str(final_video_only)])
 
-    voice_list = OUTPUT / "voice_for_video.txt"
-    _concat_audio(ffmpeg, [a for _, a, _ in entries], OUTPUT / "voice_for_video.mp3")
     voice = OUTPUT / "voice_for_video.mp3"
+    _concat_audio(ffmpeg, audio_files, voice)
     final = OUTPUT / "peaceful_manga_video.mp4"
-    command = [ffmpeg, "-y", "-i", str(silent_video), "-i", str(voice)]
+    command = [ffmpeg, "-y", "-i", str(final_video_only), "-i", str(voice)]
     if music_path:
         command += ["-stream_loop", "-1", "-i", str(music_path),
                     "-filter_complex",
