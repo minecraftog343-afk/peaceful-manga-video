@@ -5,7 +5,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ai_providers import generate_ai_story, generate_scene_images
+from ai_providers import generate_ai_story, generate_scene_images, generate_background_music
 from media_pipeline import generate_voice_track, render_video
 from story_generator import create_story
 
@@ -128,16 +128,34 @@ if story:
         except Exception as exc:
             st.error(f"Audio generation failed: {exc}")
 
-    st.header("3. Render complete video")
-    music = st.file_uploader("Optional background music (MP3/WAV)", type=["mp3", "wav"])
+    st.header("3. Background music")
+    music_path = OUTPUT / "ai_background_music.mp3"
+    music_prompt = st.text_area("Music mood", value=f"Original instrumental cinematic anime score for a {story.get('genre', 'emotional')} story set in {story.get('country', 'a beautiful landscape')}. Gentle emotional piano and strings, evolving into uplifting orchestral ambience. Keep dialogue clear.")
+    m1, m2 = st.columns(2)
+    with m1:
+        if st.button("🎼 Generate AI background music with ElevenLabs"):
+            if not eleven_key:
+                st.error("ElevenLabs API key required. Music API is a paid-plan feature.")
+            else:
+                try:
+                    with st.spinner("Composing original background music..."):
+                        generate_background_music(music_prompt, eleven_key, music_path, 240)
+                    st.success("AI background music generated.")
+                    st.audio(str(music_path))
+                except Exception as exc:
+                    st.error(f"Music generation failed: {exc}")
+    with m2:
+        if music_path.exists():
+            st.caption("Generated AI music is ready and will be used automatically.")
+    uploaded_music = st.file_uploader("Or upload your own background music (MP3/WAV)", type=["mp3", "wav"])
     if st.button("🎬 Render 1080p MP4", type="primary"):
         try:
-            music_path = None
-            if music:
-                music_path = OUTPUT / f"background_music{Path(music.name).suffix}"
-                music_path.write_bytes(music.getbuffer())
+            selected_music = music_path if music_path.exists() else None
+            if uploaded_music:
+                selected_music = OUTPUT / f"uploaded_background_music{Path(uploaded_music.name).suffix}"
+                selected_music.write_bytes(uploaded_music.getbuffer())
             with st.spinner("Rendering video with each image matched to its scene audio..."):
-                video = render_video(story, IMAGE_DIR, music_path)
+                video = render_video(story, IMAGE_DIR, selected_music)
             st.session_state.final_video = str(video)
             st.success("Video rendered. Watch it and approve only if you are happy.")
         except Exception as exc:
