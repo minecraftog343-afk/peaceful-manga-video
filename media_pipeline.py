@@ -148,7 +148,7 @@ def render_video(story, image_dir=IMAGE_DIR, music_path=None):
     silent_video = OUTPUT / "silent_video.mp4"
     _run([ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
           "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,"
-                 "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
+                 "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,zoompan=z='min(zoom+0.00015,1.06)':d=1:s=1920x1080:fps=24,format=yuv420p",
           "-r", "24", "-vsync", "vfr", "-an", "-c:v", "libx264",
           "-preset", "medium", str(silent_video)])
 
