@@ -3,3 +3,5 @@ moviepy
 edge-tts
 streamlit>=1.40,<2
 imageio-ffmpeg
+google-genai>=1.0.0
+requests>=2.31.0
