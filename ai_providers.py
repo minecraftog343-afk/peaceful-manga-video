@@ -204,3 +204,61 @@ def generate_background_music(prompt, api_key, destination, duration_seconds=240
         raise RuntimeError(f"ElevenLabs music error {response.status_code}: {response.text[:1000]}")
     Path(destination).write_bytes(response.content)
     return Path(destination)
+
+
+def generate_scene_videos(story, api_key, progress=None, model="veo-3.1-fast-generate-preview"):
+    """Animate each still scene image into a short Veo image-to-video clip."""
+    import time
+    from google.genai import types
+
+    client = _gemini(api_key)
+    video_dir = Path("videos")
+    video_dir.mkdir(exist_ok=True)
+    scenes = story.get("scenes", [])
+    for index, scene in enumerate(scenes, 1):
+        image_path = IMAGE_DIR / f"scene_{index:03d}.png"
+        if not image_path.exists():
+            for ext in (".jpg", ".jpeg"):
+                candidate = IMAGE_DIR / f"scene_{index:03d}{ext}"
+                if candidate.exists():
+                    image_path = candidate
+                    break
+        if not image_path.exists():
+            raise FileNotFoundError(f"Generate scene image {index} before animating it.")
+        target = video_dir / f"scene_{index:03d}.mp4"
+        if target.exists():
+            if progress:
+                progress(index, len(scenes), f"Scene {index}: animation already exists")
+            continue
+        prompt = (
+            "Animate this exact anime scene image into a cinematic 5-second shot. "
+            "Preserve character identity, face, outfit, background and composition. "
+            "Use natural subtle character movement, blinking, hair and clothing motion, "
+            "camera movement and environmental motion appropriate to this scene. "
+            "Do not add text, subtitles, logos, new characters or scene cuts. "
+            + str(scene.get("visual_description") or scene.get("description") or "")
+        )
+        operation = client.models.generate_videos(
+            model=model,
+            prompt=prompt,
+            image=types.Image.from_file(location=str(image_path)),
+            config=types.GenerateVideosConfig(
+                duration_seconds=5,
+                aspect_ratio="16:9",
+                resolution="720p",
+                number_of_videos=1,
+            ),
+        )
+        while not operation.done:
+            time.sleep(15)
+            operation = client.operations.get(operation)
+            if progress:
+                progress(index, len(scenes), f"Generating Veo animation {index}/{len(scenes)}...")
+        if not operation.response or not operation.response.generated_videos:
+            raise RuntimeError(f"Veo did not return a video for scene {index}.")
+        generated = operation.response.generated_videos[0]
+        client.files.download(file=generated.video)
+        generated.video.save(str(target))
+        if progress:
+            progress(index, len(scenes), f"Animated scene {index}/{len(scenes)}")
+    return len(scenes)
