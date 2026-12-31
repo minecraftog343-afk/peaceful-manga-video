@@ -7,11 +7,11 @@ A Streamlit production workspace for original anime/manga picture-story videos.
 1. **AI story:** Gemini writes an original 36-scene story with characters, dialogue, narration and visual prompts.
 2. **Character reference:** Gemini creates a character sheet used as a visual reference for all scenes.
 3. **Scene artwork:** Gemini generates a separate 16:9 anime image for each scene and skips images that already exist.
-4. **Voices:** ElevenLabs can generate character-specific dialogue and narrator audio using your voice IDs. Edge TTS is available as an online fallback.
-5. **Sound effects:** Optional ElevenLabs scene sound effects.
-6. **Music:** Optional original instrumental soundtrack generation through Eleven Music.
-7. **Video:** FFmpeg assembles the scene artwork to match each scene's speech duration, adds subtle camera motion, mixes music, and exports 1080p MP4.
-8. **Review and publish:** Watch/download the result. YouTube upload is available only after the user checks the explicit approval box and supplies a valid OAuth token. The default visibility is private.
+4. **AI motion:** Optional Veo 3.1 image-to-video generation animates each scene into a short clip. Existing clips are skipped and the renderer loops each clip to match the scene's dialogue duration.\n5. **Voices:** ElevenLabs can generate character-specific dialogue and narrator audio using your voice IDs. Edge TTS is available as an online fallback.
+6. **Sound effects:** Optional ElevenLabs scene sound effects.
+7. **Music:** Optional original instrumental soundtrack generation through Eleven Music.
+8. **Video:** FFmpeg assembles the scene artwork to match each scene's speech duration, adds subtle camera motion, mixes music, and exports 1080p MP4.
+9. **Review and publish:** Watch/download the result. YouTube upload is available only after the user checks the explicit approval box and supplies a valid OAuth token. The default visibility is private.
 
 ## Setup
 
@@ -35,7 +35,7 @@ YouTube upload requires OAuth 2.0, not just an API key. Create a Google Cloud OA
 
 ## Important limitations
 
-- Gemini image generation creates still images. The current video renderer adds subtle pan/zoom camera movement; it is **not full character animation or AI video generation**.
+- Veo animation is optional and may incur substantial API charges/quota. Without Veo clips, the renderer uses still images with subtle camera movement. Veo clips are short generated shots, not a continuous long-form animation.
 - SFX are optional and consume additional ElevenLabs usage. Music API availability is limited to eligible paid ElevenLabs plans.
 - The current YouTube integration expects an already-authorized OAuth token JSON; it does not yet provide an in-app Google OAuth sign-in flow.
 - Generated AI content must be reviewed for quality, safety, copyright and platform policy compliance before publication.
