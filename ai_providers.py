@@ -31,9 +31,10 @@ def _gemini(key):
 def generate_ai_story(api_key, country="Random", genre="Random", language="English"):
     """Generate a complete structured 36-scene original story."""
     client = _gemini(api_key)
-    prompt = f"""
+    prompt = """
 Create an original, emotionally engaging anime/manga picture-story for a YouTube
-audience. Country inspiration: {country}. Genre: {genre}. Language: {language}.
+audience. Country inspiration: COUNTRY_PLACEHOLDER. Genre: GENRE_PLACEHOLDER.
+Language: LANGUAGE_PLACEHOLDER.
 Make exactly 36 scenes, grouped into a coherent beginning, middle and ending.
 Use consistent named characters and give every scene a visual prompt suitable
 for cinematic 16:9 anime artwork. Each scene needs 1-3 short dialogue lines
@@ -44,18 +45,21 @@ advance the story; do not repeat filler shots. The story should be suitable for
 general audiences unless the genre itself calls for mild suspense/horror.
 
 Return ONLY valid JSON with this schema:
-{{
+{
 "title":"...", "country":"...", "genre":"...", "language":"...",
 "story_summary":"...", "main_character":"...", "supporting_character":"...",
-"character_descriptions":{{"Hero":"...", "Visitor":"..."}},
-"scenes":[{{"scene_number":1,"chapter":"...","description":"...",
+"character_descriptions":{"Hero":"...", "Visitor":"..."},
+"scenes":[{"scene_number":1,"chapter":"...","description":"...",
 "visual_description":"...","image_prompt":"...","narration":"...",
-"dialogue":[{{"character":"Hero","text":"...","delivery":"..."} }],
-"sound_effect_prompt":"..."}}]
-}}
+"dialogue":[{"character":"Hero","text":"...","delivery":"..."}],
+"sound_effect_prompt":"..."}]
+}
 Exactly 36 scenes. Dialogue speakers must match character names Hero, Visitor,
 or Narrator. Return a JSON object only.
 """
+    prompt = (prompt.replace("COUNTRY_PLACEHOLDER", str(country))
+                    .replace("GENRE_PLACEHOLDER", str(genre))
+                    .replace("LANGUAGE_PLACEHOLDER", str(language)))
     response = client.models.generate_content(
         model=GEMINI_TEXT_MODEL,
         contents=prompt,
